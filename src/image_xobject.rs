@@ -3,7 +3,6 @@
 use crate::Error;
 use lopdf::ObjectId;
 use png::{BitDepth, ColorType};
-use std::io::Read;
 
 #[derive(Debug, Clone)]
 pub struct ImageXObject {
@@ -25,18 +24,17 @@ pub struct ImageXObject {
 }
 
 impl ImageXObject {
-    // TODO: remove `unwrap`s
     /// Returns 1 or 2 images. The first is the color images.
     /// The second is (if present) the mask/alpha channel of the image.
-    pub fn try_from<R: Read>(
+    pub fn try_from<R: std::io::BufRead + std::io::Seek>(
         image_decoder: png::Decoder<R>,
     ) -> Result<(Self, Option<Self>), Error> {
         // Load image
-        let mut image_reader = image_decoder.read_info().unwrap();
+        let mut image_reader = image_decoder.read_info().map_err(|e| Error::Other(format!("Failed to read image info: {}", e)))?;
         // Allocate the output buffer.
-        let mut buf = vec![0; image_reader.output_buffer_size()];
+        let mut buf = vec![0; image_reader.output_buffer_size().ok_or(Error::Other("Failed to get output buffer size".into()))?];
         // Read the next frame. An APNG might contain multiple frames.
-        let info = image_reader.next_frame(&mut buf).unwrap();
+        let info = image_reader.next_frame(&mut buf).map_err(|e| Error::Other(format!("Failed to read next frame: {}", e)))?;
         // Grab the bytes of the image.
         let image_data = Vec::from(&buf[..info.buffer_size()]);
 

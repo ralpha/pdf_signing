@@ -70,7 +70,7 @@ impl PDFSigningDocument {
             } else {
                 // Image was not added already so we need to add it in full
                 let image_object_id = pdf_signing_document.add_image_as_form_xobject(
-                    &*user_signature_info.user_signature,
+                    &mut std::io::Cursor::new(&user_signature_info.user_signature),
                     &image_name,
                     rect,
                 )?;

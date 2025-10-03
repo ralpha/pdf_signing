@@ -3,7 +3,6 @@ use lopdf::{
     content::{Content, Operation},
     ObjectId,
 };
-use std::io::Read;
 
 #[allow(dead_code)]
 pub trait InsertImageToPage: InsertImage {
@@ -24,15 +23,15 @@ pub trait InsertImageToPage: InsertImage {
 
     /// Add image to a page.
     /// Return the ObjectId of the image.
-    fn add_image<R: Read>(
+    fn add_image<R: std::io::BufRead + std::io::Seek>(
         &mut self,
-        image_reader: R,
+        mut image_reader: R,
         image_name: &str,
         page_id: ObjectId,
         rect: Rectangle,
     ) -> Result<ObjectId, Error> {
         // Load image
-        let image_decoder = png::Decoder::new(image_reader);
+        let image_decoder = png::Decoder::new(&mut image_reader);
         let (mut image_xobject, mask_xobject) = ImageXObject::try_from(image_decoder)?;
         // Add object to object list
         if let Some(mask_xobject) = mask_xobject {

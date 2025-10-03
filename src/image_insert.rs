@@ -3,7 +3,6 @@ use lopdf::{
     content::{Content, Operation},
     Object, ObjectId,
 };
-use std::io::Read;
 
 pub trait InsertImage {
     fn add_object<T: Into<Object>>(&mut self, object: T) -> ObjectId;
@@ -11,15 +10,15 @@ pub trait InsertImage {
     /// Add image to pdf as XObject.
     /// The image will not be visible.
     /// Return the ObjectId of the image.
-    fn add_image_as_form_xobject<R: Read>(
+    fn add_image_as_form_xobject<R: std::io::BufRead + std::io::Seek>(
         &mut self,
-        image_reader: R,
+        mut image_reader: R,
         image_name: &str,
         rect: Rectangle,
     ) -> Result<ObjectId, Error> {
         use lopdf::{Object::*, Stream};
         // Load image
-        let image_decoder = png::Decoder::new(image_reader);
+        let image_decoder = png::Decoder::new(&mut image_reader);
         let (mut image_xobject, mask_xobject) = ImageXObject::try_from(image_decoder)?;
         // Add object to object list
         if let Some(mask_xobject) = mask_xobject {
