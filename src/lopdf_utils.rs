@@ -1,15 +1,22 @@
 use crate::Error;
 use lopdf::Object;
 
+fn as_name_str(obj: &Object) -> Result<&str, Error> {
+    match obj {
+        Object::Name(name_bytes) => std::str::from_utf8(name_bytes).ok(),
+        _ => None,
+    }.ok_or(Error::LoPdfError(lopdf::Error::DictKey(String::new())))
+}
+
 pub(crate) fn as_option_name(obj: Option<&Object>) -> Result<Option<String>, Error> {
     Ok(obj
-        .map(|obj| obj.as_name_str())
+        .map(|obj| as_name_str(obj))
         .transpose()?
         .map(|s| s.to_owned()))
 }
 
 pub(crate) fn as_name(obj: Option<&Object>) -> Result<String, Error> {
-    as_option_name(obj)?.ok_or(Error::LoPdfError(lopdf::Error::DictKey))
+    as_option_name(obj)?.ok_or(Error::LoPdfError(lopdf::Error::DictKey(String::new())))
 }
 
 pub(crate) fn as_option_byte_string(obj: Option<&Object>) -> Result<Option<Vec<u8>>, Error> {
@@ -20,7 +27,7 @@ pub(crate) fn as_option_byte_string(obj: Option<&Object>) -> Result<Option<Vec<u
 }
 
 pub(crate) fn as_byte_string(obj: Option<&Object>) -> Result<Vec<u8>, Error> {
-    as_option_byte_string(obj)?.ok_or(Error::LoPdfError(lopdf::Error::DictKey))
+    as_option_byte_string(obj)?.ok_or(Error::LoPdfError(lopdf::Error::DictKey(String::new())))
 }
 
 pub(crate) fn as_option_integer(obj: Option<&Object>) -> Result<Option<i64>, Error> {
@@ -40,12 +47,12 @@ pub(crate) fn as_option_text_string(obj: Option<&Object>) -> Result<Option<Strin
     let text_string = byte_string
         .map(String::from_utf8)
         .transpose()
-        .map_err(lopdf::Error::from)?;
+        .map_err(|e| Error::LoPdfError(lopdf::Error::DictKey(e.to_string())))?;
     Ok(text_string)
 }
 
 pub(crate) fn as_array_or_byte_string(obj: Option<&Object>) -> Result<Vec<Vec<u8>>, Error> {
-    let obj = obj.ok_or(Error::LoPdfError(lopdf::Error::DictKey))?;
+    let obj = obj.ok_or(Error::LoPdfError(lopdf::Error::DictKey(String::new())))?;
     match obj {
         Object::String(string, _) => Ok(vec![string.to_owned()]),
         Object::Array(list) => {
@@ -55,13 +62,13 @@ pub(crate) fn as_array_or_byte_string(obj: Option<&Object>) -> Result<Vec<Vec<u8
             }
             Ok(result)
         }
-        _ => Err(Error::LoPdfError(lopdf::Error::Type)),
+        _ => Err(Error::LoPdfError(lopdf::Error::DictKey("Expected array or string".to_string()))),
     }
 }
 
 pub(crate) fn as_byte_range(obj: Option<&Object>) -> Result<Vec<(u64, u64)>, Error> {
     let mut result = Vec::new();
-    let obj = obj.ok_or(Error::LoPdfError(lopdf::Error::DictKey))?;
+    let obj = obj.ok_or(Error::LoPdfError(lopdf::Error::DictKey(String::new())))?;
     let list = obj.as_array()?;
     // Temporary store the value of prev loop so we can create pairs.
     let mut temp_item = None;

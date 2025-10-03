@@ -1,7 +1,7 @@
 use crate::PDFSigningDocument;
 use crate::{error::Error, UserSignatureInfo};
 use chrono::Utc;
-use lopdf::ObjectId;
+use lopdf::{Object, ObjectId};
 
 impl PDFSigningDocument {
     // Change the signature to add extra info about the signing application
@@ -51,6 +51,23 @@ impl PDFSigningDocument {
         if kids.is_none() {
             log::error!("Unimplemented state: `Kids` entry is missing in Signature.");
         }
+        /*
+          FIXME : Test and implement
+           let kids = if kids.is_none() {
+            // Clone the form_dict to the new document if not already done
+            self.raw_document
+                .opt_clone_object_to_new_document(signature_obj_id)?;
+            let form_dict_mut = self
+                .raw_document
+                .new_document
+                .get_object_mut(signature_obj_id)?
+                .as_dict_mut()?;
+            form_dict_mut.set("Kids", lopdf::Object::Array(vec![]));
+            vec![]
+        } else {
+            kids.unwrap()
+        };
+         */
         let kids = kids.unwrap_or_default();
 
         // Loop over Kids that are `Annot`.
@@ -62,7 +79,16 @@ impl PDFSigningDocument {
                 .get_object(child_obj_id)?
                 .as_dict()?;
 
-            if child_dict.get(b"Type")?.as_name_str()? == "Annot" {
+            let type_name = child_dict
+                .get(b"Type")
+                .ok()
+                .and_then(|obj| match obj {
+                    Object::Name(name_bytes) => std::str::from_utf8(name_bytes).ok(),
+                    _ => None,
+                })
+                .unwrap_or("");
+
+            if type_name == "Annot" {
                 // Copy child to new incremental update
                 self.raw_document
                     .opt_clone_object_to_new_document(child_obj_id)?;

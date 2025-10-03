@@ -270,3 +270,70 @@ impl InsertImageToPage for PDFSigningDocument {
             .add_to_page_content(page_id, content)?)
     }
 }
+
+//TODO: Move to a proper place
+#[cfg(feature = "signature-fields")]
+pub fn add_signature_field(
+    doc: &mut Document,
+    page_id: ObjectId,
+    signature_name: &str,
+    rectangle: Vec<Object>,
+    append_only: bool,
+) -> Result<(), Error> {
+    use lopdf::{dictionary, Object::*};
+
+    let sig_field_id: ObjectId = doc.new_object_id();
+    let widget_id: ObjectId    = doc.new_object_id();
+
+    let sig_field = dictionary! {
+        "FT" => Name(b"Sig".to_vec()),
+        "T"  => Object::string_literal(signature_name),
+        "Kids" => Array(vec![widget_id.into()])
+    };
+
+    let rect = Array(rectangle);
+    let widget = dictionary! {
+        "Type"    => Name(b"Annot".to_vec()),
+        "Subtype" => Name(b"Widget".to_vec()),
+        "Rect"    => rect,
+        "P"       => Object::Reference(page_id),
+        "Parent"  => Object::Reference(sig_field_id),
+        "F"       => Object::Integer(4),
+        "FT" => Name(b"Sig".to_vec()), 
+        "T" => Object::string_literal(signature_name)
+    };
+
+    doc.objects.insert(sig_field_id, Object::Dictionary(sig_field));
+    doc.objects.insert(widget_id,    Object::Dictionary(widget));
+
+    {
+        let page_obj = doc.get_object_mut(page_id)?.as_dict_mut()?;
+        match page_obj.get_mut(b"Annots") {
+            Ok(annots_obj) => {
+                match annots_obj {
+                    Array(items) => items.push(widget_id.into()),
+                    _ => {
+                        *annots_obj = Array(vec![widget_id.into()]);
+                    }
+                }
+            }
+            Err(_) => {
+                page_obj.set("Annots", Array(vec![widget_id.into()]));
+            }
+        }
+    }
+
+    let acro_id = doc.new_object_id();
+    let acro_form = dictionary! {
+        "Fields"   => Array(vec![sig_field_id.into()]),
+        "SigFlags" => Object::Integer(if append_only { 3 } else { 1 }),
+    };
+    doc.objects.insert(acro_id, Object::Dictionary(acro_form));
+
+    let catalog_id = doc.trailer.get(b"Root").and_then(Object::as_reference)
+        .expect("Missing catalog");
+    let catalog = doc.get_object_mut(catalog_id)?.as_dict_mut()?;
+    catalog.set("AcroForm", acro_id);
+
+    Ok(())
+}
